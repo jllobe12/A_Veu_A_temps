@@ -19,6 +19,30 @@
   }
 }
 
+.classroom-grid {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.1) 1.2px, transparent 1.2px);
+  background-size: 22px 22px;
+}
+
+.dark .classroom-grid {
+  background-image: radial-gradient(rgba(96, 165, 250, 0.12) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.chalkboard-surface {
+  background: radial-gradient(circle at 25% 20%, #1d5744 0%, #143f31 62%, #0f3025 100%);
+}
+
+.book-pages-surface {
+  background-color: #fffdf5;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 27px,
+    rgba(148, 163, 184, 0.14) 28px
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

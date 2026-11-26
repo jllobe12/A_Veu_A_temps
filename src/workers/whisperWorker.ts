@@ -128,8 +128,8 @@ self.addEventListener("message", (event: MessageEvent) => {
         type: "error",
         message:
           err instanceof Error
-            ? `No se pudo cargar Whisper IA local: ${err.message}`
-            : "No se pudo cargar Whisper IA local.",
+            ? `No s'ha pogut carregar Whisper IA local: ${err.message}`
+            : "No s'ha pogut carregar Whisper IA local.",
       });
     });
     return;
@@ -165,8 +165,8 @@ self.addEventListener("message", (event: MessageEvent) => {
           type: "error",
           message:
             err instanceof Error
-              ? `Error en transcripción local: ${err.message}`
-              : "Error en transcripción local.",
+              ? `Error en la transcripció local: ${err.message}`
+              : "Error en la transcripció local.",
         });
       });
   }

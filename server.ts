@@ -246,11 +246,11 @@ async function flushTranslationBatch(room: ClassroomRoom): Promise<void> {
     const response = await ai.models.generateContent({
       model: "gemini-4-hydrogen",
       contents: [
-        `Tema de la clase: ${room.title}`,
+        `Tema de la classe: ${room.title}`,
         room.glossary.trim()
-          ? `Glosario clave: ${room.glossary.trim()}`
+          ? `Vocabulari clau: ${room.glossary.trim()}`
           : "",
-        `Traduce de forma clara y fiel para alumnado de secundaria (aula de acogida) cada frase a TODOS estos idiomas: [${targetList}]. Usa el código exacto en "lang".`,
+        `Tradueix de manera clara i fidel per a alumnat de secundària (aula d'acollida) cada frase a TOTS aquests idiomes: [${targetList}]. Fes servir el codi exacte a "lang".`,
         `Frases:\n${JSON.stringify(
           batchSegments.map((s) => ({ id: s.id, text: s.refinedText }))
         )}`,
@@ -260,7 +260,7 @@ async function flushTranslationBatch(room: ClassroomRoom): Promise<void> {
       config: {
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         systemInstruction:
-          "Eres un traductor educativo de secundaria. Traduce fielmente cada frase sin añadir explicaciones ni omitir contenido.",
+          "Ets un traductor educatiu de secundària. Tradueix fidelment cada frase sense afegir explicacions ni ometre contingut.",
         responseMimeType: "application/json",
         responseSchema: {
           type: Type.ARRAY,
@@ -450,7 +450,7 @@ async function bootstrap() {
     if (!apiKey) {
       res.status(503).json({
         error:
-          "Falta ELEVENLABS_API_KEY en Ajustes > Secrets para usar ElevenLabs Scribe v2.",
+          "Falta ELEVENLABS_API_KEY a Configuració > Secrets per fer servir ElevenLabs Scribe v2.",
       });
       return;
     }
@@ -464,15 +464,15 @@ async function bootstrap() {
     const code = String(body.roomCode ?? "").trim().toUpperCase();
     const room = rooms.get(code);
     if (!room) {
-      res.status(404).json({ error: "Sala no encontrada." });
+      res.status(404).json({ error: "Sala no trobada." });
       return;
     }
     if (room.teacherToken !== body.teacherToken) {
-      res.status(403).json({ error: "No autorizado para transcribir en esta sala." });
+      res.status(403).json({ error: "No autoritzat per transcriure en aquesta sala." });
       return;
     }
     if (!body.wavBase64) {
-      res.status(400).json({ error: "Falta el audio WAV a transcribir." });
+      res.status(400).json({ error: "Falta l'àudio WAV per transcriure." });
       return;
     }
 
@@ -529,7 +529,7 @@ async function bootstrap() {
           // keep rawText
         }
         res.status(elRes.status).json({
-          error: `Error de ElevenLabs (${elRes.status}): ${detail}`,
+          error: `Error d'ElevenLabs (${elRes.status}): ${detail}`,
         });
         return;
       }
@@ -544,8 +544,8 @@ async function bootstrap() {
       res.status(500).json({
         error:
           err instanceof Error
-            ? `Error conectando con ElevenLabs: ${err.message}`
-            : "Error conectando con ElevenLabs.",
+            ? `Error connectant amb ElevenLabs: ${err.message}`
+            : "Error connectant amb ElevenLabs.",
       });
     }
   });
@@ -563,8 +563,8 @@ async function bootstrap() {
     const room: ClassroomRoom = {
       code,
       teacherToken,
-      title: body.title?.trim() || "Explicación de clase",
-      teacherLanguage: body.teacherLanguage || "es-ES",
+      title: body.title?.trim() || "Explicació de classe",
+      teacherLanguage: body.teacherLanguage || "ca-ES",
       glossary: body.glossary?.trim() || "",
       smartCorrection: body.smartCorrection ?? true,
       isLive: false,
@@ -592,11 +592,15 @@ async function bootstrap() {
     const room = rooms.get(code);
     if (!room) {
       res.status(404).json({
-        error: "No existe ninguna clase activa con ese código.",
+        error: "No existeix cap classe activa amb aquest codi.",
       });
       return;
     }
     res.json({ room: toRoomSummary(room) });
+  });
+
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "Ruta d'API no trobada." });
   });
 
   if (!IS_PROD) {
@@ -608,7 +612,7 @@ async function bootstrap() {
   } else {
     const distDir = path.resolve(__dirname, "dist");
     app.use(express.static(distDir));
-    app.get("/{*path}", (_req, res) => {
+    app.get("*", (_req, res) => {
       res.sendFile(path.join(distDir, "index.html"));
     });
   }
@@ -646,7 +650,7 @@ async function bootstrap() {
           sendWs(ws, {
             type: "error",
             code: "ROOM_NOT_FOUND",
-            message: "La sala ya no existe. Crea una nueva sesión de clase.",
+            message: "La sala ja no existeix. Crea una nova sessió de classe.",
           });
           return;
         }
@@ -654,7 +658,7 @@ async function bootstrap() {
           sendWs(ws, {
             type: "error",
             code: "UNAUTHORIZED",
-            message: "No tienes permiso de docente para controlar esta sala.",
+            message: "No tens permís docent per controlar aquesta sala.",
           });
           return;
         }
@@ -674,7 +678,7 @@ async function bootstrap() {
             type: "error",
             code: "ROOM_NOT_FOUND",
             message:
-              "Código de sala no encontrado. Pide al profesor que te muestre el código o enlace.",
+              "Codi de sala no trobat. Demana al professorat que et mostri el codi o l'enllaç.",
           });
           return;
         }
@@ -746,7 +750,7 @@ async function bootstrap() {
 
       if (msg.type === "teacher:update_settings") {
         if (msg.title !== undefined) {
-          joinedRoom.title = msg.title.trim() || "Explicación de clase";
+          joinedRoom.title = msg.title.trim() || "Explicació de classe";
         }
         if (msg.teacherLanguage !== undefined) {
           joinedRoom.teacherLanguage = msg.teacherLanguage;

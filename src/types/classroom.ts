@@ -10,31 +10,31 @@ export interface LanguageOption {
 }
 
 export const TEACHER_LANGUAGES: Array<{ code: TeacherSpeechLanguage; label: string }> = [
-  { code: 'es-ES', label: 'Español (España / Latinoamérica)' },
   { code: 'ca-ES', label: 'Català' },
-  { code: 'en-US', label: 'English' },
-  { code: 'fr-FR', label: 'Français' },
-  { code: 'auto', label: 'Detección automática' },
+  { code: 'es-ES', label: 'Castellà' },
+  { code: 'en-US', label: 'Anglès' },
+  { code: 'fr-FR', label: 'Francès' },
+  { code: 'auto', label: 'Detecció automàtica' },
 ];
 
 export const STUDENT_LANGUAGES: LanguageOption[] = [
-  { code: 'none', nameEs: 'Solo texto original del aula', nativeName: 'Original (sin traducir)' },
-  { code: 'es', nameEs: 'Español', nativeName: 'Español' },
-  { code: 'ca', nameEs: 'Catalán', nativeName: 'Català' },
-  { code: 'ar', nameEs: 'Árabe', nativeName: 'العربية', rtl: true },
-  { code: 'uk', nameEs: 'Ucraniano', nativeName: 'Українська' },
-  { code: 'ur', nameEs: 'Urdu', nativeName: 'اردو', rtl: true },
-  { code: 'fr', nameEs: 'Francés', nativeName: 'Français' },
-  { code: 'en', nameEs: 'Inglés', nativeName: 'English' },
-  { code: 'ro', nameEs: 'Rumano', nativeName: 'Română' },
-  { code: 'zh', nameEs: 'Chino simplificado', nativeName: '简体中文' },
-  { code: 'pt', nameEs: 'Portugués', nativeName: 'Português' },
+  { code: 'none', nameEs: "Només text original de l'aula", nativeName: 'Original (sense traduir)' },
+  { code: 'ca', nameEs: 'Català', nativeName: 'Català' },
+  { code: 'es', nameEs: 'Castellà', nativeName: 'Español' },
+  { code: 'ar', nameEs: 'Àrab', nativeName: 'العربية', rtl: true },
+  { code: 'uk', nameEs: 'Ucraïnès', nativeName: 'Українська' },
+  { code: 'ur', nameEs: 'Urdú', nativeName: 'اردو', rtl: true },
+  { code: 'fr', nameEs: 'Francès', nativeName: 'Français' },
+  { code: 'en', nameEs: 'Anglès', nativeName: 'English' },
+  { code: 'ro', nameEs: 'Romanès', nativeName: 'Română' },
+  { code: 'zh', nameEs: 'Xinès simplificat', nativeName: '简体中文' },
+  { code: 'pt', nameEs: 'Portuguès', nativeName: 'Português' },
   { code: 'bn', nameEs: 'Bengalí', nativeName: 'বাংলা' },
-  { code: 'ru', nameEs: 'Ruso', nativeName: 'Русский' },
-  { code: 'pa', nameEs: 'Punyabí', nativeName: 'ਪੰਜਾਬੀ' },
-  { code: 'am', nameEs: 'Amhárico', nativeName: 'አማርኛ' },
-  { code: 'it', nameEs: 'Italiano', nativeName: 'Italiano' },
-  { code: 'de', nameEs: 'Alemán', nativeName: 'Deutsch' },
+  { code: 'ru', nameEs: 'Rus', nativeName: 'Русский' },
+  { code: 'pa', nameEs: 'Panjabi', nativeName: 'ਪੰਜਾਬੀ' },
+  { code: 'am', nameEs: 'Amhàric', nativeName: 'አማርኛ' },
+  { code: 'it', nameEs: 'Italià', nativeName: 'Italiano' },
+  { code: 'de', nameEs: 'Alemany', nativeName: 'Deutsch' },
 ];
 
 export interface TranscriptSegment {

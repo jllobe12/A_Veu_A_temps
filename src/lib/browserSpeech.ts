@@ -65,7 +65,7 @@ export function startBrowserSpeechRecognition(options: {
   const Ctor = getSpeechRecognitionCtor();
   if (!Ctor) {
     throw new Error(
-      "El motor de Google / SpeechTexter requiere Google Chrome o Microsoft Edge. En este navegador puedes usar Whisper IA Local."
+      "El motor de Google / SpeechTexter requereix Google Chrome o Microsoft Edge. En aquest navegador pots fer servir Whisper IA Local."
     );
   }
 
@@ -110,7 +110,7 @@ export function startBrowserSpeechRecognition(options: {
     rec.maxAlternatives = 1;
     rec.lang =
       currentLanguage === "auto"
-        ? navigator.language || "es-ES"
+        ? navigator.language || "ca-ES"
         : currentLanguage;
 
     rec.onresult = (event: SpeechRecognitionEventLike) => {
@@ -151,13 +151,13 @@ export function startBrowserSpeechRecognition(options: {
         active = false;
         clearTimers();
         options.onError(
-          "Permiso de micrófono o servicio de voz bloqueado en el navegador. Permite el micrófono o usa Whisper IA Local."
+          "Permís de micròfon o servei de veu bloquejat al navegador. Permet el micròfon o fes servir Whisper IA Local."
         );
         return;
       }
       if (event.error === "network") {
         options.onError(
-          "El motor Google / SpeechTexter perdió conexión a internet. Revisa la red o cambia a Whisper IA Local."
+          "El motor Google / SpeechTexter ha perdut la connexió a internet. Revisa la xarxa o canvia a Whisper IA Local."
         );
       }
     };

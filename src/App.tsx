@@ -35,6 +35,35 @@ function getWsUrl(): string {
   return `${proto}//${window.location.host}/ws`;
 }
 
+class BackendUnavailableError extends Error {
+  constructor() {
+    super(
+      "Aquesta adreça funciona només com a vista estàtica (sense servidor de sales). Per connectar dispositius de l'alumnat i traduir en directe, desplega l'app amb «Deploy app (Cloud Run)»."
+    );
+    this.name = "BackendUnavailableError";
+  }
+}
+
+async function readApiJson<T>(res: Response): Promise<T> {
+  const raw = await res.text();
+  const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+  const trimmed = raw.trim();
+  const looksLikeJson =
+    contentType.includes("application/json") ||
+    trimmed.startsWith("{") ||
+    trimmed.startsWith("[");
+
+  if (!looksLikeJson) {
+    throw new BackendUnavailableError();
+  }
+
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    throw new BackendUnavailableError();
+  }
+}
+
 export default function App() {
   const [view, setView] = useState<AppView>("home");
   const [room, setRoom] = useState<RoomSummary | null>(null);
@@ -76,6 +105,7 @@ export default function App() {
   const [whisperBackend, setWhisperBackend] = useState<string>("wasm");
   const [elevenLabsEnabled, setElevenLabsEnabled] = useState<boolean>(false);
   const [isSendingElevenLabs, setIsSendingElevenLabs] = useState<boolean>(false);
+  const [backendStaticOnly, setBackendStaticOnly] = useState<boolean>(false);
 
   const wsRef = useRef<WebSocket | null>(null);
   const captureRef = useRef<AudioCaptureController | null>(null);
@@ -107,6 +137,77 @@ export default function App() {
   }, [isDark]);
 
   const sendWs = useCallback((msg: ClientWsMessage) => {
+    if (roomRef.current?.code === "LOCAL") {
+      if (msg.type === "teacher:start_mic") {
+        setRoom((prev) => (prev ? { ...prev, isLive: true } : prev));
+      } else if (msg.type === "teacher:stop_mic") {
+        setRoom((prev) =>
+          prev ? { ...prev, isLive: false, interimText: "" } : prev
+        );
+      } else if (msg.type === "teacher:interim") {
+        setRoom((prev) => (prev ? { ...prev, interimText: msg.text } : prev));
+      } else if (msg.type === "teacher:commit_transcript" || msg.type === "teacher:add_note") {
+        const clean = msg.text.replace(/\s+/g, " ").trim();
+        if (!clean) return;
+        const currentRoom = roomRef.current;
+        const refined = applyLocalGlossaryAndPunctuation(
+          clean,
+          currentRoom?.glossary ?? "",
+          currentRoom?.smartCorrection ?? true
+        );
+        const segment = {
+          id: crypto.randomUUID(),
+          originalText: clean,
+          refinedText: refined || clean,
+          translations: {},
+          timestamp: Date.now(),
+          kind: msg.type === "teacher:add_note" ? ("note" as const) : ("speech" as const),
+          isRefining: false,
+        };
+        setRoom((prev) =>
+          prev
+            ? {
+                ...prev,
+                interimText: "",
+                segments: [...prev.segments, segment].slice(-250),
+              }
+            : prev
+        );
+      } else if (msg.type === "teacher:update_settings") {
+        setRoom((prev) =>
+          prev
+            ? {
+                ...prev,
+                title: msg.title?.trim() || prev.title,
+                teacherLanguage: msg.teacherLanguage ?? prev.teacherLanguage,
+                glossary: msg.glossary ?? prev.glossary,
+                smartCorrection: msg.smartCorrection ?? prev.smartCorrection,
+              }
+            : prev
+        );
+      } else if (msg.type === "teacher:edit_segment") {
+        const nextText = msg.text.trim();
+        if (!nextText) return;
+        setRoom((prev) =>
+          prev
+            ? {
+                ...prev,
+                segments: prev.segments.map((s) =>
+                  s.id === msg.id
+                    ? { ...s, originalText: nextText, refinedText: nextText }
+                    : s
+                ),
+              }
+            : prev
+        );
+      } else if (msg.type === "teacher:clear") {
+        setRoom((prev) =>
+          prev ? { ...prev, segments: [], interimText: "" } : prev
+        );
+      }
+      return;
+    }
+
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(msg));
     }
@@ -381,12 +482,42 @@ export default function App() {
     [stopMicCaptureOnly]
   );
 
+  const handleOpenLocalBoard = useCallback(
+    (params: {
+      title: string;
+      teacherLanguage: TeacherSpeechLanguage;
+      glossary: string;
+    }) => {
+      setErrorMessage(null);
+      setRoom({
+        code: "LOCAL",
+        title: params.title.trim() || "Explicació de classe",
+        teacherLanguage: params.teacherLanguage || "ca-ES",
+        glossary: params.glossary.trim() || "",
+        smartCorrection: true,
+        isLive: false,
+        interimText: "",
+        segments: [],
+        studentCount: 0,
+        languageCounts: {},
+      });
+      setView("teacher");
+      void refreshAudioDevices();
+    },
+    [refreshAudioDevices]
+  );
+
   const handleCreateRoom = useCallback(
     async (params: {
       title: string;
       teacherLanguage: TeacherSpeechLanguage;
       glossary: string;
     }) => {
+      if (backendStaticOnly) {
+        handleOpenLocalBoard(params);
+        return;
+      }
+
       setIsCreating(true);
       setErrorMessage(null);
       try {
@@ -395,14 +526,14 @@ export default function App() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(params),
         });
-        const data = (await res.json()) as {
+        const data = await readApiJson<{
           code: string;
           teacherToken: string;
           room: RoomSummary;
           error?: string;
-        };
+        }>(res);
         if (!res.ok) {
-          throw new Error(data.error || "No se pudo crear la sala.");
+          throw new Error(data.error || "No s'ha pogut crear la sala.");
         }
         const session: SavedTeacherSession = {
           code: data.code,
@@ -415,14 +546,19 @@ export default function App() {
         connectWs("teacher", data.code, data.teacherToken);
         void refreshAudioDevices();
       } catch (err) {
+        if (err instanceof BackendUnavailableError) {
+          setBackendStaticOnly(true);
+          handleOpenLocalBoard(params);
+          return;
+        }
         setErrorMessage(
-          err instanceof Error ? err.message : "Error creando la sala."
+          err instanceof Error ? err.message : "Error en crear la sala."
         );
       } finally {
         setIsCreating(false);
       }
     },
-    [connectWs, refreshAudioDevices]
+    [backendStaticOnly, connectWs, handleOpenLocalBoard, refreshAudioDevices]
   );
 
   const handleJoinStudent = useCallback(
@@ -432,10 +568,12 @@ export default function App() {
       try {
         const cleanCode = roomCode.trim().toUpperCase();
         const res = await fetch(`/api/rooms/${encodeURIComponent(cleanCode)}`);
-        const data = (await res.json()) as { room?: RoomSummary; error?: string };
+        const data = await readApiJson<{ room?: RoomSummary; error?: string }>(
+          res
+        );
         if (!res.ok || !data.room) {
           throw new Error(
-            data.error || "No existe ninguna clase activa con ese código."
+            data.error || "No existeix cap classe activa amb aquest codi."
           );
         }
         setStudentLang(lang);
@@ -444,8 +582,11 @@ export default function App() {
         setView("student");
         connectWs("student", cleanCode, lang);
       } catch (err) {
+        if (err instanceof BackendUnavailableError) {
+          setBackendStaticOnly(true);
+        }
         setErrorMessage(
-          err instanceof Error ? err.message : "No se pudo entrar en la sala."
+          err instanceof Error ? err.message : "No s'ha pogut entrar a la sala."
         );
       } finally {
         setIsJoining(false);
@@ -456,14 +597,25 @@ export default function App() {
 
   useEffect(() => {
     void fetch("/api/capabilities")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { elevenLabsEnabled?: boolean } | null) => {
+      .then(async (r) => {
+        if (!r.ok) {
+          const text = await r.text();
+          if (!text.trim().startsWith("{")) {
+            setBackendStaticOnly(true);
+          }
+          return null;
+        }
+        return readApiJson<{ elevenLabsEnabled?: boolean }>(r);
+      })
+      .then((data) => {
         if (data?.elevenLabsEnabled) {
           setElevenLabsEnabled(true);
         }
       })
-      .catch(() => {
-        // ignore capabilities fetch error
+      .catch((err) => {
+        if (err instanceof BackendUnavailableError) {
+          setBackendStaticOnly(true);
+        }
       });
 
     const params = new URLSearchParams(window.location.search);
@@ -495,7 +647,7 @@ export default function App() {
       if (engine === "elevenlabs") {
         if (!elevenLabsEnabled) {
           throw new Error(
-            "Para activar ElevenLabs Scribe v2, añade ELEVENLABS_API_KEY en Ajustes > Secrets y recarga la página."
+            "Per activar ElevenLabs Scribe v2, afegeix ELEVENLABS_API_KEY a Configuració > Secrets i recarrega la pàgina."
           );
         }
 
@@ -526,7 +678,7 @@ export default function App() {
                     error?: string;
                   };
                   throw new Error(
-                    errData.error || "Error transcribiendo con ElevenLabs."
+                    errData.error || "Error transcrivint amb ElevenLabs."
                   );
                 }
               })
@@ -534,7 +686,7 @@ export default function App() {
                 setErrorMessage(
                   err instanceof Error
                     ? err.message
-                    : "Error conectando con ElevenLabs."
+                    : "Error connectant amb ElevenLabs."
                 );
               })
               .finally(() => {
@@ -555,7 +707,7 @@ export default function App() {
           deviceId: selectedDeviceId || undefined,
           onLevel: (lvl) => setMicLevel(lvl),
           onUtteranceFloat32: (audio16k) => {
-            const currentLang = roomRef.current?.teacherLanguage ?? "es-ES";
+            const currentLang = roomRef.current?.teacherLanguage ?? "ca-ES";
             const id = crypto.randomUUID();
             worker.postMessage(
               { type: "transcribe", id, audio: audio16k, language: currentLang },
@@ -578,7 +730,7 @@ export default function App() {
         await refreshAudioDevices();
 
         const speechCtrl = startBrowserSpeechRecognition({
-          language: roomRef.current?.teacherLanguage ?? "es-ES",
+          language: roomRef.current?.teacherLanguage ?? "ca-ES",
           onInterim: (text) => {
             sendWs({ type: "teacher:interim", text });
           },
@@ -606,13 +758,13 @@ export default function App() {
       sendWs({ type: "teacher:stop_mic" });
       if (err instanceof DOMException && err.name === "NotAllowedError") {
         setErrorMessage(
-          "Permiso de micrófono denegado. Permite el acceso al micrófono en tu navegador para empezar a transcribir."
+          "Permís de micròfon denegat. Permet l'accés al micròfon al teu navegador per començar a transcriure."
         );
       } else {
         setErrorMessage(
           err instanceof Error
             ? err.message
-            : "No se pudo iniciar el micrófono."
+            : "No s'ha pogut iniciar el micròfon."
         );
       }
     } finally {
@@ -631,13 +783,17 @@ export default function App() {
 
   const handleSwitchToTeacher = async () => {
     if (view === "teacher" && room) return;
+    if (room?.code === "LOCAL") {
+      setView("teacher");
+      return;
+    }
     if (teacherSession) {
       try {
         const res = await fetch(
           `/api/rooms/${encodeURIComponent(teacherSession.code)}`
         );
         if (res.ok) {
-          const data = (await res.json()) as { room: RoomSummary };
+          const data = await readApiJson<{ room: RoomSummary }>(res);
           setRoom(data.room);
           setView("teacher");
           connectWs("teacher", teacherSession.code, teacherSession.token);
@@ -653,6 +809,10 @@ export default function App() {
 
   const handlePreviewStudentView = async () => {
     if (!room) return;
+    if (room.code === "LOCAL") {
+      setView("student");
+      return;
+    }
     const code = room.code;
     await stopMicCaptureOnly();
     sendWs({ type: "teacher:stop_mic" });
@@ -663,8 +823,8 @@ export default function App() {
   const handlePrimaryHeaderAction = async () => {
     if (view === "home") {
       await handleCreateRoom({
-        title: "Explicación de clase",
-        teacherLanguage: "es-ES",
+        title: "Explicació de classe",
+        teacherLanguage: "ca-ES",
         glossary: "",
       });
     } else {
@@ -673,42 +833,42 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <header className="border-b border-slate-200 bg-white px-4 py-3.5 sm:px-6 lg:px-8 dark:border-slate-800 dark:bg-slate-900">
+    <div className="min-h-screen bg-[#fbbc04] text-slate-950 dark:bg-slate-950 dark:text-slate-100">
+      <header className="border-b border-slate-900/15 bg-[#fffdf7] px-4 py-3.5 sm:px-6 lg:px-8 dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-8">
           <button
             type="button"
             onClick={() => void handleLeaveToHome()}
-            className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:text-slate-50"
+            className="font-display text-lg font-bold tracking-tight text-blue-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-400"
           >
             AulaVoz
           </button>
 
           <nav
-            aria-label="Navegación principal"
+            aria-label="Navegació principal"
             className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex dark:text-slate-300"
           >
             <button
               type="button"
               onClick={() => void handleLeaveToHome()}
-              className={`whitespace-nowrap shrink-0 py-0.5 transition-colors hover:text-slate-900 dark:hover:text-white ${
+              className={`whitespace-nowrap shrink-0 py-0.5 transition-colors hover:text-blue-700 dark:hover:text-blue-300 ${
                 view === "home"
-                  ? "border-b-2 border-sky-700 text-slate-900 dark:border-sky-400 dark:text-white"
+                  ? "border-b-2 border-blue-600 font-semibold text-slate-900 dark:border-blue-400 dark:text-white"
                   : ""
               }`}
             >
-              Inicio
+              Inici
             </button>
             <button
               type="button"
               onClick={() => void handleSwitchToTeacher()}
-              className={`whitespace-nowrap shrink-0 py-0.5 transition-colors hover:text-slate-900 dark:hover:text-white ${
+              className={`whitespace-nowrap shrink-0 py-0.5 transition-colors hover:text-blue-700 dark:hover:text-blue-300 ${
                 view === "teacher"
-                  ? "border-b-2 border-sky-700 text-slate-900 dark:border-sky-400 dark:text-white"
+                  ? "border-b-2 border-blue-600 font-semibold text-slate-900 dark:border-blue-400 dark:text-white"
                   : ""
               }`}
             >
-              Panel docente
+              Tauler docent
             </button>
             <button
               type="button"
@@ -719,13 +879,13 @@ export default function App() {
                   setView("home");
                 }
               }}
-              className={`whitespace-nowrap shrink-0 py-0.5 transition-colors hover:text-slate-900 dark:hover:text-white ${
+              className={`whitespace-nowrap shrink-0 py-0.5 transition-colors hover:text-blue-700 dark:hover:text-blue-300 ${
                 view === "student"
-                  ? "border-b-2 border-sky-700 text-slate-900 dark:border-sky-400 dark:text-white"
+                  ? "border-b-2 border-blue-600 font-semibold text-slate-900 dark:border-blue-400 dark:text-white"
                   : ""
               }`}
             >
-              Vista alumno
+              Vista alumne
             </button>
           </nav>
 
@@ -734,9 +894,9 @@ export default function App() {
               type="button"
               onClick={() => void handlePrimaryHeaderAction()}
               disabled={isCreating}
-              className="rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-800 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:opacity-60"
+              className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60"
             >
-              {view === "home" ? "Nueva clase" : "Finalizar vista"}
+              {view === "home" ? "Nova classe" : "Finalitzar vista"}
             </button>
           </div>
         </div>
@@ -747,6 +907,8 @@ export default function App() {
           initialRoomCode={initialJoinCode}
           onCreateRoom={handleCreateRoom}
           onJoinStudent={handleJoinStudent}
+          onOpenLocalBoard={handleOpenLocalBoard}
+          backendStaticOnly={backendStaticOnly}
           isCreating={isCreating}
           isJoining={isJoining}
           errorMessage={errorMessage}
@@ -785,6 +947,7 @@ export default function App() {
           }
           onClearBoard={() => sendWs({ type: "teacher:clear" })}
           onPreviewStudentView={() => void handlePreviewStudentView()}
+          isLocalMode={room.code === "LOCAL"}
           errorMessage={errorMessage}
           onDismissError={() => setErrorMessage(null)}
         />

@@ -9,10 +9,7 @@ import {
   Volume2,
   PauseCircle,
 } from "lucide-react";
-import {
-  STUDENT_LANGUAGES,
-  type RoomSummary,
-} from "../types/classroom";
+import { STUDENT_LANGUAGES, type RoomSummary } from "../types/classroom";
 
 type DisplayMode = "bilingual" | "original" | "translated";
 
@@ -27,7 +24,7 @@ interface StudentRoomProps {
 }
 
 function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString("es-ES", {
+  return new Date(ts).toLocaleTimeString("ca-ES", {
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -80,17 +77,15 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
   };
 
   const teacherBaseLang =
-    room.teacherLanguage === "auto"
-      ? "es"
-      : room.teacherLanguage.split("-")[0];
+    room.teacherLanguage === "auto" ? "ca" : room.teacherLanguage.split("-")[0];
 
   return (
     <div className="flex h-[calc(100vh-65px)] flex-col bg-slate-50 dark:bg-slate-950">
-      {/* Compact student control bar */}
+      {/* Barra compacta de lectura per a l'alumnat */}
       <div className="border-b border-slate-200 bg-white px-4 py-2.5 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span className="font-mono font-semibold tracking-wider text-slate-900 tabular-nums dark:text-slate-100">
+            <span className="font-mono font-bold tracking-wider text-blue-700 tabular-nums dark:text-blue-400">
               {room.code}
             </span>
             <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
@@ -103,9 +98,9 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
               ·
             </span>
             {room.isLive ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
                 <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>En directo</span>
+                <span>En directe</span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -115,26 +110,26 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
             )}
             {connectionState === "reconnecting" && (
               <span className="text-xs text-amber-700 dark:text-amber-400">
-                Reconectando...
+                Reconnectant...
               </span>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Language picker */}
+            {/* Selector d'idioma */}
             <label className="sr-only" htmlFor="student-view-lang">
-              Idioma de traducción
+              Idioma de traducció
             </label>
             <div className="relative flex items-center">
               <Languages
-                className="pointer-events-none absolute left-2.5 h-4 w-4 text-slate-400"
+                className="pointer-events-none absolute left-2.5 h-4 w-4 text-emerald-600 dark:text-emerald-400"
                 aria-hidden="true"
               />
               <select
                 id="student-view-lang"
                 value={selectedLang}
                 onChange={(e) => onChangeLang(e.target.value)}
-                className="min-h-[38px] rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs font-medium text-slate-800 focus:border-sky-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="min-h-[38px] rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs font-medium text-slate-800 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               >
                 {STUDENT_LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code}>
@@ -144,18 +139,18 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
               </select>
             </div>
 
-            {/* Display mode segmented tabs */}
+            {/* Pestanyes de mode de visualització */}
             {selectedLang !== "none" && (
               <div
                 className="hidden items-center gap-1 rounded-lg bg-slate-100 p-1 sm:flex dark:bg-slate-800"
                 role="tablist"
-                aria-label="Modo de visualización"
+                aria-label="Mode de visualització"
               >
                 {(
                   [
                     { id: "bilingual", label: "Bilingüe" },
-                    { id: "original", label: "Solo aula" },
-                    { id: "translated", label: "Mi idioma" },
+                    { id: "original", label: "Només aula" },
+                    { id: "translated", label: "El meu idioma" },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -164,9 +159,9 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
                     role="tab"
                     aria-selected={displayMode === tab.id}
                     onClick={() => setDisplayMode(tab.id)}
-                    className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                    className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
                       displayMode === tab.id
-                        ? "bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100"
+                        ? "bg-blue-600 text-white shadow-sm"
                         : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
                     }`}
                   >
@@ -176,12 +171,12 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
               </div>
             )}
 
-            {/* Font size controls */}
+            {/* Mida de lletra */}
             <div className="flex items-center rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => setFontSize((s) => Math.max(15, s - 2))}
-                aria-label="Reducir tamaño de texto"
+                aria-label="Reduir mida del text"
                 className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 A-
@@ -192,7 +187,7 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
               <button
                 type="button"
                 onClick={() => setFontSize((s) => Math.min(34, s + 2))}
-                aria-label="Aumentar tamaño de texto"
+                aria-label="Augmentar mida del text"
                 className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 A+
@@ -202,7 +197,7 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
             <button
               type="button"
               onClick={onToggleDark}
-              aria-label={isDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
+              aria-label={isDark ? "Canviar a mode clar" : "Canviar a mode fosc"}
               className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               {isDark ? (
@@ -218,13 +213,13 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Salir</span>
+              <span>Sortir</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* Main distraction-free reading stage */}
+      {/* Zona principal de lectura sense distraccions */}
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
@@ -232,13 +227,13 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
       >
         <div className="mx-auto max-w-4xl">
           {room.segments.length === 0 && !room.interimText && (
-            <div className="rounded-xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
+            <div className="rounded-xl border border-emerald-200 bg-white p-8 text-center dark:border-emerald-900/50 dark:bg-slate-900">
               <p className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Conectado a la clase
+                Connectat a la classe
               </p>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-                En cuanto el profesor o la profesora hable por el micrófono, sus palabras
-                aparecerán aquí en tiempo real.
+                Tan aviat com el professor o la professora parli pel micròfon, les seves
+                paraules apareixeran aquí en temps real.
               </p>
             </div>
           )}
@@ -256,7 +251,14 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
                 selectedLang !== "none";
 
               return (
-                <article key={seg.id} className="py-5 first:pt-0">
+                <article
+                  key={seg.id}
+                  className={`py-5 first:pt-0 ${
+                    seg.kind === "note"
+                      ? "my-2 rounded-xl bg-amber-50/80 px-4 py-4 dark:bg-amber-950/20"
+                      : ""
+                  }`}
+                >
                   <div className="mb-2 flex items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
                     <div className="flex items-center gap-2">
                       <span className="font-mono tabular-nums">
@@ -265,8 +267,8 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
                       {seg.kind === "note" && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-medium text-sky-700 dark:text-sky-400">
-                            Nota en la pizarra
+                          <span className="font-semibold text-amber-700 dark:text-amber-400">
+                            Nota a la pissarra
                           </span>
                         </>
                       )}
@@ -279,11 +281,11 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
                           translatedText ? selectedLang : teacherBaseLang
                         )
                       }
-                      aria-label="Escuchar frase en voz alta"
-                      className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                      aria-label="Escoltar frase en veu alta"
+                      className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-300"
                     >
                       <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Escuchar</span>
+                      <span>Escoltar</span>
                     </button>
                   </div>
 
@@ -314,7 +316,7 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
                           className={
                             effectiveDisplayMode === "translated"
                               ? "font-medium text-slate-900 dark:text-slate-50"
-                              : "text-sky-800 dark:text-sky-300"
+                              : "font-medium text-blue-700 dark:text-blue-300"
                           }
                         >
                           {translatedText}
@@ -322,8 +324,8 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
                       ) : (
                         <p className="text-sm text-slate-400 dark:text-slate-500">
                           {seg.isRefining
-                            ? "Traduciendo..."
-                            : "Traducción no disponible para este fragmento."}
+                            ? "Traduint..."
+                            : "Traducció no disponible per a aquest fragment."}
                         </p>
                       )}
                     </div>
@@ -333,12 +335,12 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
             })}
           </div>
 
-          {/* Live partial words as teacher is speaking */}
+          {/* Paraules en directe mentre el professor parla */}
           {room.interimText && (
-            <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/70 p-5 dark:border-sky-900/60 dark:bg-sky-950/30">
-              <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-sky-700 dark:text-sky-400">
+            <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/80 p-5 dark:border-blue-900/60 dark:bg-blue-950/30">
+              <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-blue-700 dark:text-blue-400">
                 <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Hablando ahora</span>
+                <span>Parlant ara</span>
               </div>
               <p
                 style={{ fontSize: `${fontSize}px`, lineHeight: 1.55 }}
@@ -360,10 +362,10 @@ export const StudentRoom: React.FC<StudentRoomProps> = ({
                 setAutoScroll(true);
                 bottomRef.current?.scrollIntoView({ behavior: "smooth" });
               }}
-              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-md hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900"
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-md hover:bg-blue-700"
             >
               <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Ir al directo</span>
+              <span>Anar al directe</span>
             </button>
           </div>
         )}

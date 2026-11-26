@@ -1,0 +1,6 @@
+{
+  "name": "AulaVoz — Transcripción y Traducción en Vivo para el Aula",
+  "description": "Aplicación de transcripción de voz en directo de alta precisión y traducción simultánea para profesorado y alumnado del aula de acogida.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

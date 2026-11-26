@@ -60,8 +60,20 @@ export interface RoomSummary {
   languageCounts: Record<string, number>;
 }
 
+export interface PublicRoomSummary {
+  code: string;
+  title: string;
+  teacherLanguage: TeacherSpeechLanguage;
+  isLive: boolean;
+  studentCount: number;
+  createdAt: number;
+}
+
 export type ServerWsMessage =
+  | { type: 'lobby:rooms'; rooms: PublicRoomSummary[] }
   | { type: 'room:state'; room: RoomSummary }
+  | { type: 'room:code_changed'; code: string }
+  | { type: 'room:closed' }
   | { type: 'room:status'; isLive: boolean; title: string; teacherLanguage: TeacherSpeechLanguage; glossary: string; smartCorrection: boolean }
   | { type: 'room:presence'; studentCount: number; languageCounts: Record<string, number> }
   | { type: 'room:cleared' }
@@ -73,12 +85,16 @@ export type ServerWsMessage =
   | { type: 'error'; message: string; code?: string };
 
 export type ClientWsMessage =
+  | { type: 'lobby:subscribe' }
+  | { type: 'lobby:unsubscribe' }
   | { type: 'teacher:join'; roomCode: string; teacherToken: string }
   | { type: 'teacher:start_mic' }
   | { type: 'teacher:stop_mic' }
   | { type: 'teacher:interim'; text: string }
   | { type: 'teacher:commit_transcript'; text: string }
   | { type: 'teacher:update_settings'; title?: string; teacherLanguage?: TeacherSpeechLanguage; glossary?: string; smartCorrection?: boolean }
+  | { type: 'teacher:set_code'; nextCode: string }
+  | { type: 'teacher:close_room' }
   | { type: 'teacher:add_note'; text: string }
   | { type: 'teacher:edit_segment'; id: string; text: string }
   | { type: 'teacher:clear' }

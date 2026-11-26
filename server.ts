@@ -10,6 +10,7 @@ import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import {
   STUDENT_LANGUAGES,
   type ClientWsMessage,
+  type PublicRoomSummary,
   type RoomSummary,
   type ServerWsMessage,
   type TeacherSpeechLanguage,
@@ -57,10 +58,12 @@ interface ClassroomRoom {
   translationTimer: ReturnType<typeof setTimeout> | null;
   nextAllowedTranslateAt: number;
   isTranslating: boolean;
+  createdAt: number;
   lastActivityAt: number;
 }
 
 const rooms = new Map<string, ClassroomRoom>();
+const lobbySubscribers = new Set<WebSocket>();
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 function generateRoomCode(): string {
@@ -133,12 +136,42 @@ function broadcastRoom(room: ClassroomRoom, payload: ServerWsMessage): void {
   }
 }
 
+function getPublicRoomList(): PublicRoomSummary[] {
+  return Array.from(rooms.values())
+    .map((room) => ({
+      code: room.code,
+      title: room.title,
+      teacherLanguage: room.teacherLanguage,
+      isLive: room.isLive,
+      studentCount: room.students.size,
+      createdAt: room.createdAt,
+    }))
+    .sort((a, b) => {
+      if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+      return b.createdAt - a.createdAt;
+    });
+}
+
+function broadcastLobby(): void {
+  if (lobbySubscribers.size === 0) return;
+  const serialized = JSON.stringify({
+    type: "lobby:rooms",
+    rooms: getPublicRoomList(),
+  } satisfies ServerWsMessage);
+  for (const sub of lobbySubscribers) {
+    if (sub.readyState === WebSocket.OPEN) {
+      sub.send(serialized);
+    }
+  }
+}
+
 function broadcastPresence(room: ClassroomRoom): void {
   broadcastRoom(room, {
     type: "room:presence",
     studentCount: room.students.size,
     languageCounts: getLanguageCounts(room),
   });
+  broadcastLobby();
 }
 
 function stripAccents(input: string): string {
@@ -550,16 +583,43 @@ async function bootstrap() {
     }
   });
 
+  app.get("/api/rooms", (_req, res) => {
+    res.json({ rooms: getPublicRoomList() });
+  });
+
   app.post("/api/rooms", (req, res) => {
     const body = (req.body ?? {}) as {
       title?: string;
       teacherLanguage?: TeacherSpeechLanguage;
       glossary?: string;
       smartCorrection?: boolean;
+      customCode?: string;
     };
 
-    const code = generateRoomCode();
+    const normalizedCustom = String(body.customCode ?? "")
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "");
+
+    let code = generateRoomCode();
+    if (normalizedCustom) {
+      if (normalizedCustom.length < 3 || normalizedCustom.length > 10) {
+        res.status(400).json({
+          error: "El codi ha de tenir entre 3 i 10 lletres o números.",
+        });
+        return;
+      }
+      if (rooms.has(normalizedCustom)) {
+        res.status(409).json({
+          error: "Aquest codi ja està en ús en una altra sala activa.",
+        });
+        return;
+      }
+      code = normalizedCustom;
+    }
+
     const teacherToken = crypto.randomUUID();
+    const now = Date.now();
     const room: ClassroomRoom = {
       code,
       teacherToken,
@@ -576,10 +636,12 @@ async function bootstrap() {
       translationTimer: null,
       nextAllowedTranslateAt: 0,
       isTranslating: false,
-      lastActivityAt: Date.now(),
+      createdAt: now,
+      lastActivityAt: now,
     };
 
     rooms.set(code, room);
+    broadcastLobby();
     res.status(201).json({
       code,
       teacherToken,
@@ -640,6 +702,17 @@ async function bootstrap() {
       try {
         msg = JSON.parse(rawData.toString()) as ClientWsMessage;
       } catch {
+        return;
+      }
+
+      if (msg.type === "lobby:subscribe") {
+        lobbySubscribers.add(ws);
+        sendWs(ws, { type: "lobby:rooms", rooms: getPublicRoomList() });
+        return;
+      }
+
+      if (msg.type === "lobby:unsubscribe") {
+        lobbySubscribers.delete(ws);
         return;
       }
 
@@ -719,6 +792,7 @@ async function bootstrap() {
           glossary: joinedRoom.glossary,
           smartCorrection: joinedRoom.smartCorrection,
         });
+        broadcastLobby();
         return;
       }
 
@@ -734,6 +808,7 @@ async function bootstrap() {
           glossary: joinedRoom.glossary,
           smartCorrection: joinedRoom.smartCorrection,
         });
+        broadcastLobby();
         return;
       }
 
@@ -770,6 +845,53 @@ async function bootstrap() {
           glossary: joinedRoom.glossary,
           smartCorrection: joinedRoom.smartCorrection,
         });
+        broadcastLobby();
+        return;
+      }
+
+      if (msg.type === "teacher:set_code") {
+        const nextCode = String(msg.nextCode ?? "")
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, "");
+        if (nextCode.length < 3 || nextCode.length > 10) {
+          sendWs(ws, {
+            type: "error",
+            message:
+              "El codi de sala ha de tenir entre 3 i 10 lletres o números (sense espais).",
+          });
+          return;
+        }
+        if (nextCode !== joinedRoom.code && rooms.has(nextCode)) {
+          sendWs(ws, {
+            type: "error",
+            message: "Aquest codi ja està en ús en una altra sala activa.",
+          });
+          return;
+        }
+        if (nextCode !== joinedRoom.code) {
+          rooms.delete(joinedRoom.code);
+          joinedRoom.code = nextCode;
+          rooms.set(nextCode, joinedRoom);
+          broadcastRoom(joinedRoom, {
+            type: "room:code_changed",
+            code: nextCode,
+          });
+          broadcastLobby();
+        }
+        return;
+      }
+
+      if (msg.type === "teacher:close_room") {
+        const closedRoom = joinedRoom;
+        if (closedRoom.translationTimer) {
+          clearTimeout(closedRoom.translationTimer);
+        }
+        rooms.delete(closedRoom.code);
+        broadcastRoom(closedRoom, { type: "room:closed" });
+        broadcastLobby();
+        joinedRoom = null;
+        role = null;
         return;
       }
 
@@ -811,6 +933,7 @@ async function bootstrap() {
     });
 
     ws.on("close", () => {
+      lobbySubscribers.delete(ws);
       if (!joinedRoom) return;
       if (role === "teacher" && joinedRoom.teacherWs === ws) {
         joinedRoom.teacherWs = null;
@@ -826,6 +949,7 @@ async function bootstrap() {
             glossary: joinedRoom.glossary,
             smartCorrection: joinedRoom.smartCorrection,
           });
+          broadcastLobby();
         }
       } else if (role === "student") {
         if (joinedRoom.students.delete(ws)) {

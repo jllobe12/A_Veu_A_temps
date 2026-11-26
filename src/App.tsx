@@ -15,6 +15,7 @@ import {
 import { applyLocalGlossaryAndPunctuation } from "./lib/glossaryCorrector";
 import type {
   ClientWsMessage,
+  PublicRoomSummary,
   RoomSummary,
   ServerWsMessage,
   TeacherSpeechLanguage,
@@ -106,6 +107,7 @@ export default function App() {
   const [elevenLabsEnabled, setElevenLabsEnabled] = useState<boolean>(false);
   const [isSendingElevenLabs, setIsSendingElevenLabs] = useState<boolean>(false);
   const [backendStaticOnly, setBackendStaticOnly] = useState<boolean>(false);
+  const [activeRooms, setActiveRooms] = useState<PublicRoomSummary[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
   const captureRef = useRef<AudioCaptureController | null>(null);
@@ -458,6 +460,38 @@ export default function App() {
           return;
         }
 
+        if (msg.type === "room:code_changed") {
+          activeCodeRef.current = msg.code;
+          setRoom((prev) => (prev ? { ...prev, code: msg.code } : prev));
+          if (activeRoleRef.current === "teacher" && teacherSessionRef.current) {
+            const updatedSession: SavedTeacherSession = {
+              code: msg.code,
+              token: teacherSessionRef.current.token,
+            };
+            sessionStorage.setItem(
+              STORAGE_TEACHER_KEY,
+              JSON.stringify(updatedSession)
+            );
+            setTeacherSession(updatedSession);
+          }
+          return;
+        }
+
+        if (msg.type === "room:closed") {
+          const closedWhileRole = activeRoleRef.current;
+          void disconnectWs().then(() => {
+            if (closedWhileRole === "teacher") {
+              sessionStorage.removeItem(STORAGE_TEACHER_KEY);
+              setTeacherSession(null);
+            } else {
+              setErrorMessage("El professorat ha tancat aquesta classe.");
+            }
+            setRoom(null);
+            setView("home");
+          });
+          return;
+        }
+
         if (msg.type === "error") {
           setErrorMessage(msg.message);
           setIsStartingMic(false);
@@ -512,6 +546,7 @@ export default function App() {
       title: string;
       teacherLanguage: TeacherSpeechLanguage;
       glossary: string;
+      customCode?: string;
     }) => {
       if (backendStaticOnly) {
         handleOpenLocalBoard(params);
@@ -632,6 +667,64 @@ export default function App() {
       }
     };
   }, [disconnectWs, handleJoinStudent]);
+
+  useEffect(() => {
+    if (view !== "home" || backendStaticOnly) return;
+
+    let cancelled = false;
+    let lobbyWs: WebSocket | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    void fetch("/api/rooms")
+      .then((r) => (r.ok ? readApiJson<{ rooms: PublicRoomSummary[] }>(r) : null))
+      .then((data) => {
+        if (!cancelled && data?.rooms) {
+          setActiveRooms(data.rooms);
+        }
+      })
+      .catch(() => {
+        // ignore initial fetch error
+      });
+
+    const connectLobby = () => {
+      if (cancelled) return;
+      const ws = new WebSocket(getWsUrl());
+      lobbyWs = ws;
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: "lobby:subscribe" } satisfies ClientWsMessage));
+      };
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data) as ServerWsMessage;
+          if (msg.type === "lobby:rooms" && !cancelled) {
+            setActiveRooms(msg.rooms);
+          }
+        } catch {
+          // ignore
+        }
+      };
+      ws.onclose = () => {
+        if (!cancelled) {
+          retryTimer = setTimeout(connectLobby, 2500);
+        }
+      };
+    };
+
+    connectLobby();
+
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      if (lobbyWs) {
+        if (lobbyWs.readyState === WebSocket.OPEN) {
+          lobbyWs.send(
+            JSON.stringify({ type: "lobby:unsubscribe" } satisfies ClientWsMessage)
+          );
+        }
+        lobbyWs.close();
+      }
+    };
+  }, [view, backendStaticOnly]);
 
   const handleToggleMic = async () => {
     if (isMicActive) {
@@ -905,6 +998,7 @@ export default function App() {
       {view === "home" && (
         <HomeView
           initialRoomCode={initialJoinCode}
+          activeRooms={activeRooms}
           onCreateRoom={handleCreateRoom}
           onJoinStudent={handleJoinStudent}
           onOpenLocalBoard={handleOpenLocalBoard}
@@ -947,6 +1041,12 @@ export default function App() {
           }
           onClearBoard={() => sendWs({ type: "teacher:clear" })}
           onPreviewStudentView={() => void handlePreviewStudentView()}
+          onSetRoomCode={(nextCode) =>
+            sendWs({ type: "teacher:set_code", nextCode })
+          }
+          onCloseRoom={() => {
+            sendWs({ type: "teacher:close_room" });
+          }}
           isLocalMode={room.code === "LOCAL"}
           errorMessage={errorMessage}
           onDismissError={() => setErrorMessage(null)}
